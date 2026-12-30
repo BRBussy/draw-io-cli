@@ -271,6 +271,32 @@ try {
   failsLoudly("render: --border needs a value", ["render", source, "--png", "--border"], "--border requires a number");
   failsLoudly("render: --page needs a value", ["render", source, "--png", "--page"], "--page requires a name or zero-based index");
 
+  // --transparent is the PNG's: the SVG path ignores it, so an SVG-only render refuses it.
+  failsLoudly(
+    "render: --transparent with no PNG output is refused",
+    ["render", missing, "--svg", "--transparent"],
+    "--transparent sets the PNG's background and this render writes no PNG",
+  );
+  {
+    const both = invoke(["render", missing, "--png", "--svg", "--transparent"]);
+    assert.ok(
+      both.status !== 0 && both.stderr.includes("ENOENT"),
+      `--transparent must be accepted beside --png and --svg, got:\n${both.stderr}`,
+    );
+    passed += 1;
+    console.log("ok  render: --transparent is accepted with a PNG output");
+  }
+  {
+    const badDir = join(dir, "bad-transparent");
+    mkdirSync(badDir);
+    writeFileSync(join(badDir, "drawio.config.json"), JSON.stringify({ render: { transparent: "yes" } }));
+    failsLoudly(
+      "render: a render.transparent that is not a boolean is refused",
+      ["render", join(badDir, "absent.drawio"), "--png"],
+      `${join(badDir, "drawio.config.json")}: render.transparent must be a boolean`,
+    );
+  }
+
   // The config note follows the same rule here as it does for measure.
   {
     const noted = invoke(["render", missing, "--png"]);

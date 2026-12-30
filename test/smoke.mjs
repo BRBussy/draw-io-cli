@@ -4,46 +4,9 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, copyFileSync, existsS
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { HELLO_DRAWIO, cli, runCli } from "./cli-fixture.mjs";
 
 const testDir = dirname(fileURLToPath(import.meta.url));
-const repoRoot = dirname(testDir);
-const cli = join(repoRoot, "src", "cli.js");
-
-const HELLO_DRAWIO = `<mxfile>
-  <diagram name="Page-1" id="smoke-test">
-    <mxGraphModel dx="800" dy="600" grid="0" page="1" pageWidth="850" pageHeight="1100">
-      <root>
-        <mxCell id="0" />
-        <mxCell id="1" parent="0" />
-        <mxCell id="2" value="Hello" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1">
-          <mxGeometry x="40" y="40" width="120" height="60" as="geometry" />
-        </mxCell>
-        <mxCell id="3" value="World" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
-          <mxGeometry x="240" y="40" width="120" height="60" as="geometry" />
-        </mxCell>
-        <mxCell id="4" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="2" target="3">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="4l" value="hop label" style="edgeLabel;html=1;align=center;verticalAlign=middle;labelBackgroundColor=none;fontSize=12;fontColor=#333333;spacing=2;" vertex="1" connectable="0" parent="4">
-          <mxGeometry x="0" relative="1" as="geometry">
-            <mxPoint x="12" y="-8" as="offset" />
-          </mxGeometry>
-        </mxCell>
-      </root>
-    </mxGraphModel>
-  </diagram>
-</mxfile>
-`;
-
-function run(args) {
-  const result = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
-  assert.equal(
-    result.status,
-    0,
-    `drawio-cli ${args.join(" ")} exited ${result.status}\n${result.stderr}`,
-  );
-  return result;
-}
 
 function runExpectingFailure(args, stderrNeedle) {
   const result = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
@@ -65,7 +28,7 @@ try {
   const source = join(dir, "hello.drawio");
   writeFileSync(source, HELLO_DRAWIO);
 
-  run(["render", source, "--png", "--svg"]);
+  runCli(["render", source, "--png", "--svg"]);
 
   // Keep the rendered output visible: each run leaves its exports in test/ as
   // gitignored artifacts, so a human or agent can open the hello world the
@@ -91,10 +54,10 @@ try {
   // It must also change nothing visible: same export dimensions as unmarked.
   const curatedSrc = join(dir, "curated.drawio");
   writeFileSync(curatedSrc, HELLO_DRAWIO);
-  run(["curate", curatedSrc]);
-  run(["render", curatedSrc, "--png"]);
+  runCli(["curate", curatedSrc]);
+  runCli(["render", curatedSrc, "--png"]);
   const curatedPng = readFileSync(join(dir, "curated.drawio.png"));
-  const embedded = run(["extract", join(dir, "curated.drawio.png"), "-o", join(dir, "curated-roundtrip.drawio")]);
+  const embedded = runCli(["extract", join(dir, "curated.drawio.png"), "-o", join(dir, "curated-roundtrip.drawio")]);
   assert.ok(embedded, "extract of the curated render failed");
   assert.match(
     readFileSync(join(dir, "curated-roundtrip.drawio"), "utf8"),
@@ -119,7 +82,7 @@ try {
   );
   writeFileSync(join(dir, "phonehome.drawio"), phoning);
   const phoneOut = join(dir, "phonehome.drawio.png");
-  const phoned = run(["render", join(dir, "phonehome.drawio"), "--png", phoneOut]);
+  const phoned = runCli(["render", join(dir, "phonehome.drawio"), "--png", phoneOut]);
   assert.ok(
     phoned.stderr.includes("render: blocked external request to http://blocked.invalid/pixel.png"),
     `the label's remote fetch must be reported as blocked, got:\n${phoned.stderr}`,
@@ -134,7 +97,7 @@ try {
     '<mxCell id="di" value="" style="shape=image;html=1;image=data:image/png,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==;" vertex="1" parent="1"><mxGeometry x="500" y="40" width="60" height="60" as="geometry" /></mxCell></root>',
   );
   writeFileSync(join(dir, "dataicon.drawio"), dataIcon);
-  const iconRun = run(["render", join(dir, "dataicon.drawio"), "--svg", join(dir, "dataicon.drawio.svg")]);
+  const iconRun = runCli(["render", join(dir, "dataicon.drawio"), "--svg", join(dir, "dataicon.drawio.svg")]);
   assert.ok(!iconRun.stderr.includes("blocked external request"), `a data: URI icon must not be blocked, got:\n${iconRun.stderr}`);
   assert.ok(
     readFileSync(join(dir, "dataicon.drawio.svg"), "utf8").includes("data:image/png"),
@@ -143,8 +106,8 @@ try {
 
   // drawio.config.json in the source's directory sets render defaults, flags override it.
   writeFileSync(join(dir, "drawio.config.json"), JSON.stringify({ render: { scale: 1 } }));
-  run(["render", source, "--png", join(dir, "configured.drawio.png")]);
-  run(["render", source, "--png", join(dir, "flagged.drawio.png"), "--scale", "2"]);
+  runCli(["render", source, "--png", join(dir, "configured.drawio.png")]);
+  runCli(["render", source, "--png", join(dir, "flagged.drawio.png"), "--scale", "2"]);
   const pngWidth = (buffer) => buffer.readUInt32BE(16);
   const configured = pngWidth(readFileSync(join(dir, "configured.drawio.png")));
   const flagged = pngWidth(readFileSync(join(dir, "flagged.drawio.png")));
@@ -155,9 +118,9 @@ try {
 
   // Render outputs are derived artifacts: re-rendering over an existing pair is the
   // standard workflow and must succeed without any flag.
-  run(["render", source, "--png", join(dir, "configured.drawio.png")]);
+  runCli(["render", source, "--png", join(dir, "configured.drawio.png")]);
 
-  run(["extract", join(dir, "hello.drawio.png"), "-o", join(dir, "roundtrip.drawio")]);
+  runCli(["extract", join(dir, "hello.drawio.png"), "-o", join(dir, "roundtrip.drawio")]);
   const roundtrip = readFileSync(join(dir, "roundtrip.drawio"), "utf8");
   assert.ok(roundtrip.includes('value="Hello"'), "round-tripped XML lost the Hello label");
   assert.ok(roundtrip.includes('value="World"'), "round-tripped XML lost the World label");
@@ -178,17 +141,17 @@ try {
 
   // cells: an edge label row carries its owning edge, relative position and
   // offset point; styles truncate at 90 chars unless --full.
-  const labelCells = run(["cells", source]).stdout;
+  const labelCells = runCli(["cells", source]).stdout;
   assert.ok(labelCells.includes("ELBL  4l  on=4 pos=0 offset=(12,-8)"), "cells must report the edge label's position and offset");
   assert.ok(!labelCells.includes("spacing=2;"), "cells without --full must truncate the long style");
-  const labelCellsFull = run(["cells", source, "--full"]).stdout;
+  const labelCellsFull = runCli(["cells", source, "--full"]).stdout;
   assert.ok(labelCellsFull.includes("spacing=2;"), "cells --full must print the untruncated style");
 
   // cells --xml: one cell's element sliced out of the file's own bytes, so a
   // substring copied from it matches the file during string surgery. The
   // report forms cannot do this: extract's XML is the webapp's spelling of the
   // model, with its own attribute order and its own `/>` spacing.
-  const sliced = run(["cells", source, "--xml", "2"]).stdout.replace(/\n$/, "");
+  const sliced = runCli(["cells", source, "--xml", "2"]).stdout.replace(/\n$/, "");
   assert.ok(sliced.includes('id="2"') && sliced.includes("<mxGeometry"), `--xml must slice the whole element, got:\n${sliced}`);
   assert.ok(HELLO_DRAWIO.includes(sliced), `--xml must be byte-verbatim source, got:\n${sliced}`);
   assert.ok(
@@ -201,13 +164,13 @@ try {
     <object id="ob" label="wrapped"><mxCell style="rounded=0;html=1;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell></object>
   </root></mxGraphModel></diagram></mxfile>`;
   writeFileSync(join(dir, "wrapped.drawio"), wrapped);
-  const wrappedSlice = run(["cells", join(dir, "wrapped.drawio"), "--xml", "ob"]).stdout;
+  const wrappedSlice = runCli(["cells", join(dir, "wrapped.drawio"), "--xml", "ob"]).stdout;
   assert.ok(wrappedSlice.startsWith("<object") && wrappedSlice.includes("</object>"), `--xml must slice the id-bearing wrapper whole, got:\n${wrappedSlice}`);
   // A 32KB base64 style would flood the output, so --elide-images marks it the
   // way extract does, and the surrounding bytes stay untouched.
   const imageCell = '<mxCell id="ic" value="" style="shape=image;image=data:image/png,iVBORw0KGgoAAAANSUhEUg%2BAAAA;" vertex="1" parent="1"><mxGeometry x="500" y="40" width="20" height="20" as="geometry"/></mxCell>';
   writeFileSync(join(dir, "xmlicon.drawio"), HELLO_DRAWIO.replace("</root>", `${imageCell}</root>`));
-  const elidedSlice = run(["cells", join(dir, "xmlicon.drawio"), "--xml", "ic", "--elide-images"]).stdout;
+  const elidedSlice = runCli(["cells", join(dir, "xmlicon.drawio"), "--xml", "ic", "--elide-images"]).stdout;
   assert.ok(!elidedSlice.includes("iVBOR"), "cells --xml --elide-images left the base64 payload in place");
   assert.ok(elidedSlice.includes("[elided") && elidedSlice.includes('as="geometry"/>'), `elided slice must keep the source's own spelling, got:\n${elidedSlice}`);
   // An id nobody carries, and an id two elements carry, both fail loudly.
@@ -224,7 +187,7 @@ try {
   // config landed in this directory, so the true scale must be stated: measure
   // now refuses a config/PNG scale mismatch instead of publishing bogus numbers.
   runExpectingFailure(["measure", join(dir, "hello.drawio.png"), "--cell", "4l"], "appears rendered at scale");
-  const labelMeasure = run(["measure", join(dir, "hello.drawio.png"), "--cell", "4l", "--scale", "3", "--border", "10"]).stdout;
+  const labelMeasure = runCli(["measure", join(dir, "hello.drawio.png"), "--cell", "4l", "--scale", "3", "--border", "10"]).stdout;
   assert.match(labelMeasure, /label 4l on edge 4 \(text box\): .*anchor \(212,62\)/, "measure must anchor the edge label on its polyline");
   assert.match(labelMeasure, /ink \d/, "measure must find the label's text ink");
 
@@ -239,7 +202,7 @@ try {
     { encoding: "utf8" },
   );
   if (landmine.status === 0) {
-    const carried = run(["extract", join(dir, "landmine.drawio.png"), "-o", join(dir, "landmine-back.drawio")]);
+    const carried = runCli(["extract", join(dir, "landmine.drawio.png"), "-o", join(dir, "landmine-back.drawio")]);
     assert.equal(carried.status, 0);
     const back = readFileSync(join(dir, "landmine-back.drawio"), "utf8");
     assert.ok(back.includes('id="map"'), "a webapp that accepts the poison id must carry its cell through");
@@ -253,7 +216,7 @@ try {
   writeFileSync(join(dir, "tall.drawio"), HELLO_DRAWIO.replace('<mxGeometry x="240" y="40" width="120" height="60"', '<mxGeometry x="240" y="7000" width="120" height="60"'));
   runExpectingFailure(["render", join(dir, "tall.drawio"), "--png", join(dir, "tall.drawio.png"), "--scale", "3"], "over the exporter's 16384px canvas limit");
   assert.ok(!existsSync(join(dir, "tall.drawio.png")), "a refused render writes nothing");
-  run(["render", join(dir, "tall.drawio"), "--png", join(dir, "tall.drawio.png"), "--scale", "2"]);
+  runCli(["render", join(dir, "tall.drawio"), "--png", join(dir, "tall.drawio.png"), "--scale", "2"]);
   assert.ok(existsSync(join(dir, "tall.drawio.png")), "the fitting scale renders");
 
   // lint: a pinned orthogonal edge passes, a pinned diagonal fails.
@@ -265,7 +228,7 @@ try {
   </root></mxGraphModel></diagram></mxfile>`;
   writeFileSync(join(dir, "straight.drawio"), lintable("0.5"));
   writeFileSync(join(dir, "diagonal.drawio"), lintable("0.9"));
-  const straightResult = run(["lint", join(dir, "straight.drawio"), "--strict"]);
+  const straightResult = runCli(["lint", join(dir, "straight.drawio"), "--strict"]);
   runExpectingFailure(["lint", join(dir, "diagonal.drawio")], "DIAGONAL");
   // A label check with an empty input set is vacuous, not green, and must say so
   // rather than let a diagram with no edge labels read as three checks passed.
@@ -287,7 +250,7 @@ try {
     <mxCell id="e2" style="html=1;strokeWidth=2;exitX=0.7;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="c" target="d"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="142" y="400" /></Array></mxGeometry></mxCell>
   </root></mxGraphModel></diagram></mxfile>`;
   writeFileSync(join(dir, "stacked.drawio"), stacked);
-  const stackedResult = run(["lint", join(dir, "stacked.drawio"), "--strict"]);
+  const stackedResult = runCli(["lint", join(dir, "stacked.drawio"), "--strict"]);
   assert.ok(
     stackedResult.stderr.includes("out of column"),
     `stacked runs should surface an out-of-column note, got:\n${stackedResult.stderr}`,
@@ -308,10 +271,10 @@ try {
   // Different colours crossing is legal, and reads as a jump only with jumpStyle on
   // the edge declared later: without it the crossing warns, so --strict fails.
   writeFileSync(join(dir, "crosscolour.drawio"), crossing.replace('strokeColor=#E73F74;exitX=0.5', 'strokeColor=#3969AC;exitX=0.5'));
-  run(["lint", join(dir, "crosscolour.drawio")]);
+  runCli(["lint", join(dir, "crosscolour.drawio")]);
   runExpectingFailure(["lint", join(dir, "crosscolour.drawio"), "--strict"], "different colours cross");
   writeFileSync(join(dir, "crosscolour-jump.drawio"), crossing.replace('strokeColor=#E73F74;exitX=0.5', 'strokeColor=#3969AC;jumpStyle=arc;exitX=0.5'));
-  run(["lint", join(dir, "crosscolour-jump.drawio"), "--strict"]);
+  runCli(["lint", join(dir, "crosscolour-jump.drawio"), "--strict"]);
 
   // A cramped lead into the arrowhead (corner 12 units before landing) must fail.
   const cramped = `<mxfile><diagram id="t" name="t"><mxGraphModel><root>
@@ -396,7 +359,7 @@ try {
   </root></mxGraphModel></diagram></mxfile>`;
   const SCAFFOLD = "&lt;div style=&quot;font-family: Menlo, Monaco, &amp;#39;Courier New&amp;#39;, monospace; font-size: 12px; line-height: 18px; white-space: pre;&quot;&gt;&lt;span style=&quot;color: rgb(175, 0, 219);&quot;&gt;ledger&lt;/span&gt;&lt;span style=&quot;color: rgb(32, 32, 32);&quot;&gt; &lt;b&gt;vaultEvmAddress&lt;/b&gt;&lt;/span&gt;&lt;/div&gt;";
   writeFileSync(join(dir, "junk-clean.drawio"), junkDiagram(SCAFFOLD));
-  const junkClean = run(["lint", join(dir, "junk-clean.drawio"), "--strict"]);
+  const junkClean = runCli(["lint", join(dir, "junk-clean.drawio"), "--strict"]);
   assert.ok(!junkClean.stderr.includes("editor-injected"), `the palette code scaffold must stay sanctioned, got:\n${junkClean.stderr}`);
   assert.ok(!junkClean.stderr.includes("editor junk: this diagram"), `the junk fixture's value must reach the check, got:\n${junkClean.stderr}`);
   for (const [name, planted, token] of [
@@ -438,10 +401,10 @@ try {
   assert.ok(swatchControl.includes("is not colon-terminated"), `a label on an edge with real endpoints must be formatted, got:\n${swatchControl}`);
 
   // cells and styles reports render without dumping base64.
-  const cellsOut = run(["cells", source]).stdout;
+  const cellsOut = runCli(["cells", source]).stdout;
   assert.ok(cellsOut.includes("SHAPE") && cellsOut.includes("EDGE"), "cells report lacks shapes or edges");
   assert.ok(!cellsOut.includes("iVBOR"), "cells report leaks base64");
-  const stylesOut = run(["styles", source]).stdout;
+  const stylesOut = runCli(["styles", source]).stdout;
   assert.ok(stylesOut.includes("rounded=0"), "styles report lacks style strings");
 
   // extract --elide-images turns payloads into size markers (stdout by default,
@@ -450,7 +413,7 @@ try {
   const withIcon = HELLO_DRAWIO.replace('value="Hello"', 'value="It&#39;s Hello"').replace("</root>", `${iconCell}</root>`);
   const iconSource = join(dir, "icon.drawio");
   writeFileSync(iconSource, withIcon);
-  const elided = run(["extract", iconSource, "--elide-images"]).stdout;
+  const elided = runCli(["extract", iconSource, "--elide-images"]).stdout;
   assert.ok(!elided.includes("iVBOR"), "elide left the base64 payload in place");
   assert.ok(elided.includes("[elided"), "elide did not mark the removed payload");
   assert.ok(elided.includes("&#39;"), "elide alone must not touch entities");
@@ -458,7 +421,7 @@ try {
     ["extract", iconSource, "--elide-images", "-o", iconSource],
     "refusing to overwrite the input",
   );
-  const decoded = run(["extract", iconSource, "--elide-images", "--decode-entities"]).stdout;
+  const decoded = runCli(["extract", iconSource, "--elide-images", "--decode-entities"]).stdout;
   assert.ok(decoded.includes("It's Hello"), "decode-entities left &#39; encoded");
   assert.ok(decoded.includes("&lt;") || !withIcon.includes("&lt;"), "structural entities must stay encoded");
 
@@ -495,8 +458,8 @@ try {
   </root></mxGraphModel></diagram></mxfile>`;
   const msource = join(dir, "measured.drawio");
   writeFileSync(msource, measurable);
-  run(["render", msource, "--png", "--scale", "3", "--border", "10"]);
-  const mOut = run(["measure", join(dir, "measured.drawio.png"), "--cell", "padded", "--scale", "3", "--border", "10"]).stdout;
+  runCli(["render", msource, "--png", "--scale", "3", "--border", "10"]);
+  const mOut = runCli(["measure", join(dir, "measured.drawio.png"), "--cell", "padded", "--scale", "3", "--border", "10"]).stdout;
   assert.match(mOut, /calibration: scale=3 border=10/, "measure lacks the calibration line");
   const padMatch = mOut.match(/padding L=([\d.]+)/);
   assert.ok(padMatch, `measure lacks a padding readout:\n${mOut}`);
@@ -507,7 +470,7 @@ try {
   // measured, and how far the declared box is from it. The expectation is
   // recomputed here from the ink the same run reported, so a fit that stopped
   // following the rule cannot pass by agreeing with itself.
-  const fitOut = run(["measure", join(dir, "measured.drawio.png"), "--fit", "padded", "--scale", "3", "--border", "10"]).stdout;
+  const fitOut = runCli(["measure", join(dir, "measured.drawio.png"), "--fit", "padded", "--scale", "3", "--border", "10"]).stdout;
   const inkMatch = fitOut.match(/cell padded: .*ink ([\d.]+)x([\d.]+)u/);
   assert.ok(inkMatch, `--fit must measure the cell as usual first:\n${fitOut}`);
   const [inkW, inkH] = [Number(inkMatch[1]), Number(inkMatch[2])];
@@ -519,13 +482,13 @@ try {
     `delta ${round1(inkW + 16 - 200)}x${round1(inkH + 12 - 60)}u`;
   assert.ok(fitOut.includes(expected), `fit line should read "${expected}", got:\n${fitOut}`);
   // A fit id needs no --cell of its own, and an edge label has no declared box to fit.
-  const fitLabel = run(["measure", join(dir, "hello.drawio.png"), "--fit", "4l", "--scale", "3", "--border", "10"]).stdout;
+  const fitLabel = runCli(["measure", join(dir, "hello.drawio.png"), "--fit", "4l", "--scale", "3", "--border", "10"]).stdout;
   assert.match(fitLabel, /fit 4l: an edge label declares no box/, "a fit on an edge label must say there is nothing to fit");
 
   // measure --affine: the model-to-pixel mapping written out, per axis and both
   // ways. The numbers are re-derived here from the calibration line of the same
   // run, so an affine drifting from the calibration it claims to publish fails.
-  const affineOut = run(["measure", join(dir, "measured.drawio.png"), "--affine", "--scale", "3", "--border", "10"]).stdout;
+  const affineOut = runCli(["measure", join(dir, "measured.drawio.png"), "--affine", "--scale", "3", "--border", "10"]).stdout;
   const cal = affineOut.match(/content=\((-?[\d.]+),(-?[\d.]+)\).* residual=(-?\d+),(-?\d+)px/);
   assert.ok(cal, `--affine must still print the calibration it derives from:\n${affineOut}`);
   const [minX, minY, resW, resH] = cal.slice(1, 5).map(Number);
@@ -555,9 +518,9 @@ try {
   </root></mxGraphModel></diagram></mxfile>`;
   const ohSource = join(dir, "overhang.drawio");
   writeFileSync(ohSource, overhanging);
-  run(["render", ohSource, "--png", "--scale", "3", "--border", "25"]);
+  runCli(["render", ohSource, "--png", "--scale", "3", "--border", "25"]);
   const ohPng = join(dir, "overhang.drawio.png");
-  const folded = run(["measure", ohPng, "--cell", "a", "--scale", "3", "--border", "25"]).stdout;
+  const folded = runCli(["measure", ohPng, "--cell", "a", "--scale", "3", "--border", "25"]).stdout;
   assert.ok(!folded.includes("WARNING"), `label bounds folded into the calibration must leave no warning, got:\n${folded}`);
   // A residual whose bound-setting cells are EDGES demotes to a note inside
   // the border: the webapp genuinely pads an edge's bounds beyond its
@@ -571,28 +534,28 @@ try {
   </root></mxGraphModel></diagram></mxfile>`;
   const ebSource = join(dir, "edgebound.drawio");
   writeFileSync(ebSource, edgeBound);
-  run(["render", ebSource, "--png", "--scale", "3", "--border", "25"]);
+  runCli(["render", ebSource, "--png", "--scale", "3", "--border", "25"]);
   const ebPng = join(dir, "edgebound.drawio.png");
-  const demoted = run(["measure", ebPng, "--cell", "a", "--scale", "3", "--border", "25"]).stdout;
+  const demoted = runCli(["measure", ebPng, "--cell", "a", "--scale", "3", "--border", "25"]).stdout;
   assert.match(demoted, /calibration: note residual -?\d+,-?\d+px is within the render border .* attributed to bound-setting edges/, `an edge-attributed residual inside the border must demote to a note, got:\n${demoted}`);
   assert.ok(!demoted.includes("WARNING"), `a demoted residual must not also warn, got:\n${demoted}`);
   // Small but unattributed (the bound-setters are vertices, nothing explains
   // the shift): never demoted, since nothing has explained it. A border
   // misstated by four units shifts both axes by the same twelve pixels past
   // the stroke slack, which is the signature the warning names.
-  const vague = run(["measure", join(dir, "measured.drawio.png"), "--cell", "padded", "--scale", "3", "--border", "14"]).stdout;
+  const vague = runCli(["measure", join(dir, "measured.drawio.png"), "--cell", "padded", "--scale", "3", "--border", "14"]).stdout;
   assert.ok(vague.includes("calibration: WARNING") && vague.includes("Bounds are set by"), `an unattributed residual must stay a warning, got:\n${vague}`);
   assert.ok(vague.includes("misstated border"), `a uniform shift must name the misstated border, got:\n${vague}`);
   // --quiet-calibration drops the line and the note, and keeps the warning: it
   // is the error bar on every number under it.
-  const quiet = run(["measure", ebPng, "--cell", "a", "--scale", "3", "--border", "25", "--quiet-calibration"]).stdout;
+  const quiet = runCli(["measure", ebPng, "--cell", "a", "--scale", "3", "--border", "25", "--quiet-calibration"]).stdout;
   assert.ok(!quiet.includes("calibration:"), `--quiet-calibration must drop the calibration lines, got:\n${quiet}`);
   assert.ok(quiet.includes("cell a: box"), "--quiet-calibration must keep the measurements");
-  const quietLoud = run(["measure", ohPng, "--cell", "a", "--scale", "3", "--border", "10", "--quiet-calibration"]).stdout;
+  const quietLoud = runCli(["measure", ohPng, "--cell", "a", "--scale", "3", "--border", "10", "--quiet-calibration"]).stdout;
   assert.ok(quietLoud.includes("calibration: WARNING"), `--quiet-calibration must never hide a warning, got:\n${quietLoud}`);
   // --affine under a live WARNING prints the mapping with the residual named
   // as its error bar, so a crop still has numbers and knows how far they may be off.
-  const barred = run(["measure", ohPng, "--affine", "--scale", "3", "--border", "10"]).stdout;
+  const barred = runCli(["measure", ohPng, "--affine", "--scale", "3", "--border", "10"]).stdout;
   assert.ok(barred.includes("calibration: WARNING"), `the misstated border must still warn, got:\n${barred}`);
   assert.match(barred, /affine: error bar \d+,\d+px \(the live calibration WARNING above\)/, `--affine must name its error bar, got:\n${barred}`);
   assert.match(barred, /affine x: px = /, `--affine must still print the mapping, got:\n${barred}`);

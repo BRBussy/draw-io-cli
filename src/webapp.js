@@ -89,7 +89,8 @@ function mxinclude(src){var g=document.createElement("script");g.type="text/java
  * The host page that iframes the bootstrap page and speaks the draw.io
  * embed JSON protocol over postMessage. The driving Node process reads
  * window.__state and window.__export and calls window.loadXml and
- * window.exportAs through playwright.
+ * window.exportAs through playwright. The webapp's PNG exporter fills white
+ * only when the message's transparent is false, and an absent field is not false.
  */
 export const HOST_HTML = `<!doctype html><html><body style="margin:0">
 <iframe id="f" style="width:100vw;height:100vh;border:0"></iframe>
@@ -103,6 +104,6 @@ window.addEventListener("message",function(ev){
   if(m.event==="export"){window.__export=m.data;window.__state="exported"}
 });
 window.loadXml=function(xml){f.contentWindow.postMessage(JSON.stringify({action:"load",xml:xml,autosave:0}),"*")};
-window.exportAs=function(format,scale,border){window.__export=null;window.__state="exporting";f.contentWindow.postMessage(JSON.stringify({action:"export",format:format,scale:scale,border:border}),"*")};
+window.exportAs=function(format,scale,border,transparent){window.__export=null;window.__state="exporting";f.contentWindow.postMessage(JSON.stringify({action:"export",format:format,scale:scale,border:border,transparent:transparent}),"*")};
 f.src="app.html";
 </script></body></html>`;
