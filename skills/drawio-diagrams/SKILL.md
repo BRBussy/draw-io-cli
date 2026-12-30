@@ -205,6 +205,7 @@ node -e 'const fs = require("node:fs"), crypto = require("node:crypto"); console
 drawio-cli render <file.drawio> --png            # default: also what READMEs should embed
 drawio-cli render <file.drawio> --png --svg      # svg only when explicitly needed
 drawio-cli render <file.drawio> --page <name|i> --scale <n> --border <n>
+drawio-cli render <file.drawio> --png --transparent   # transparent PNG background
 ```
 
 - The exported PNG embeds the model (a `tEXt` chunk keyed `mxfile`), so it stays editable in the
@@ -216,6 +217,13 @@ drawio-cli render <file.drawio> --page <name|i> --scale <n> --border <n>
   upward from the input file, then built-in defaults (scale 3, border 10). In a repository
   that commits a `drawio.config.json`, render WITHOUT `--scale`/`--border` so the committed
   settings apply, and change resolution by editing that file, not by passing flags.
+- The PNG is opaque white by default, border padding included. Do NOT set `background` on the
+  model to get white: a diagram that carries its own `background` colour keeps it, and that
+  attribute is for a diagram that means a colour. `--transparent`, or `render.transparent: true`
+  in the nearest `drawio.config.json` (the flag first, then the config, then false), writes a
+  transparent PNG and empties a diagram's own background too. The setting is the PNG's: the SVG
+  is unaffected, and `--svg --transparent` with no PNG output is refused. `check-pair` reads no
+  background, so a transparent PNG and a white one of the same model are both fresh.
 
 ## Verify after every render
 
