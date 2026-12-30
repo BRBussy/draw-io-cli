@@ -129,10 +129,13 @@ async function blockEgress(context, origin) {
  * Renders mxfile XML with the selected local draw.io webapp under
  * headless Chromium and returns the requested exports. formats is an array
  * of "xmlpng" and "xmlsvg" entries. Resolves to a map from format to Buffer
- * (PNG bytes, or UTF-8 SVG bytes). Throws when the webapp is missing, when
- * playwright is missing, or when an export does not complete.
+ * (PNG bytes, or UTF-8 SVG bytes). transparent false fills the PNG white
+ * where the diagram sets no background, and true leaves the PNG unfilled, the
+ * diagram's own background included. The SVG ignores it. Throws when the
+ * webapp is missing, when playwright is missing, or when an export does not
+ * complete.
  */
-export async function renderDiagram(xml, { formats, scale = 3, border = 10, webapp }) {
+export async function renderDiagram(xml, { formats, scale = 3, border = 10, transparent = false, webapp }) {
   const webappDir = locateWebapp({ webapp });
   if (webappDir === null) {
     throw new Error(
@@ -160,8 +163,8 @@ export async function renderDiagram(xml, { formats, scale = 3, border = 10, weba
     const results = {};
     for (const format of formats) {
       await page.evaluate(
-        ([f, s, b]) => window.exportAs(f, s, b),
-        [format, scale, border],
+        ([f, s, b, t]) => window.exportAs(f, s, b, t),
+        [format, scale, border, transparent],
       );
       await waitForState(page, "exported", 120_000);
       const dataUri = await page.evaluate(() => window.__export);

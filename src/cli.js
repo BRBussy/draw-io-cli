@@ -217,14 +217,19 @@ async function runRender(input, options) {
   let png = options.png ?? null;
   const svg = options.svg ?? null;
   if (png === null && svg === null) png = true;
+  if (options.transparent && png === null) {
+    fail("render refused: --transparent sets the PNG's background and this render writes no PNG: add --png, or drop --transparent");
+  }
 
   // Precedence: explicit flag, then the nearest drawio.config.json, then built-in default.
   const config = loadConfig(input);
-  if (config.path !== null && (options.scale === undefined || options.border === undefined)) {
+  const configDecidesTransparent = options.transparent === undefined && config.render.transparent !== null;
+  if (config.path !== null && (options.scale === undefined || options.border === undefined || configDecidesTransparent)) {
     console.error(`config: ${config.path}`);
   }
   const scale = options.scale ?? config.render.scale ?? 3;
   const border = options.border ?? config.render.border ?? 10;
+  const transparent = options.transparent ?? config.render.transparent ?? false;
 
   const raw = readFileSync(input);
   let xml = /\.(png|svg)$/i.test(input) ? extractMxfile(raw) : raw.toString("utf8");
@@ -244,7 +249,7 @@ async function runRender(input, options) {
         `Set render.scale to ${predicted.fittingScale} or lower in drawio.config.json, or split the diagram.`,
     );
   }
-  const results = await renderDiagram(xml, { formats, scale, border, webapp: options.webapp });
+  const results = await renderDiagram(xml, { formats, scale, border, transparent, webapp: options.webapp });
   if (png !== null) {
     const size = pngSize(Buffer.from(results.xmlpng));
     if (size.width === EXPORT_CANVAS_LIMIT || size.height === EXPORT_CANVAS_LIMIT) {
@@ -630,6 +635,7 @@ program
   .addOption(valueOption("--page <name|index>", "render one page of a multi-page file", "--page requires a name or zero-based index"))
   .addOption(scaleOption("export scale, overriding drawio.config.json"))
   .addOption(borderOption("export border, overriding drawio.config.json"))
+  .option("--transparent", "leave the PNG's background transparent, the diagram's own included, overriding drawio.config.json (default: opaque white)")
   .addOption(new Option("--force").hideHelp())
   .action(runRender);
 

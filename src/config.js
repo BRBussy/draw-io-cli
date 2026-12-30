@@ -12,7 +12,7 @@ export const LABEL_FORMATS = ["strict", "off"];
 /**
  * The settings from the nearest drawio.config.json, searched upward from the
  * input file's directory, or from an explicit path. Returns
- * `{ render: {scale, border}, lint: {labelFormat, verbs, subjects, codeLabels, palette, files}, path }`
+ * `{ render: {scale, border, transparent}, lint: {labelFormat, verbs, subjects, codeLabels, palette, files}, path }`
  * with nulls for anything the file does not set, and all nulls when no file
  * is found. Throws on unreadable JSON or a wrongly typed value, since a broken
  * config must never fall back silently.
@@ -22,7 +22,7 @@ export const LABEL_FORMATS = ["strict", "off"];
  */
 export function loadConfig(inputPath, explicitPath = null) {
   const candidate = explicitPath !== null ? resolve(explicitPath) : findConfig(dirname(resolve(inputPath)));
-  if (candidate === null) return { render: { scale: null, border: null }, lint: emptyLint(), path: null };
+  if (candidate === null) return { render: { scale: null, border: null, transparent: null }, lint: emptyLint(), path: null };
   if (!existsSync(candidate)) throw new Error(`${candidate}: no such config file`);
   let parsed;
   try {
@@ -94,7 +94,10 @@ function renderSection(path, render) {
       throw new Error(`${path}: render.${key} must be a number`);
     }
   }
-  return { scale: render.scale ?? null, border: render.border ?? null };
+  if (render.transparent !== undefined && typeof render.transparent !== "boolean") {
+    throw new Error(`${path}: render.transparent must be a boolean`);
+  }
+  return { scale: render.scale ?? null, border: render.border ?? null, transparent: render.transparent ?? null };
 }
 
 function lintSection(path, lint) {
