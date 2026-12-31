@@ -64,6 +64,14 @@ pair moves together: re-render after every source edit, and commit both (check-p
 error). Draw.io SVG exports depend on the viewer's theme and render broken in dark
 mode, so READMEs embed the PNG and never an SVG.
 
+A rendered PNG is opaque white by default, border padding included, so a diagram never
+sets a `background` on its model to get a white PNG. A diagram that carries its own
+`background` colour keeps it. A repository that wants transparent PNGs sets
+`render.transparent` to `true` in its config, and `render --transparent` does the same
+for one render: either empties every diagram's background, a diagram's own colour
+included. The setting is the PNG's and leaves the SVG as it is. `check-pair` reads no
+background, so a white PNG and a transparent one of the same model are both fresh.
+
 A `.drawio` holds draw.io source XML. An export saved under that name (an SVG, a PNG)
 is refused by every reading and editing verb, since a reader that inspected it as
 source would find zero cells and pass (lint, error).

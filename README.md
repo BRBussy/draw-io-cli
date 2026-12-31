@@ -10,6 +10,9 @@ extension for VS Code or Cursor. After installation, rendering works offline.
 
 [Editable architecture source](docs/architecture.drawio) · [SVG export](docs/architecture.drawio.svg)
 
+The decisions behind the tool's behaviour, each with its reason, are in
+[DECISIONS.md](DECISIONS.md).
+
 ## Install
 
 Run these commands from the checkout root. Node >= 20, a Playwright-compatible
@@ -122,6 +125,24 @@ Scale and border resolve in precedence order: the explicit flag, then the neares
 Scale is the resolution lever: pixel dimensions grow linearly with it and file size
 roughly with its square. Raise it when a diagram looks soft, lower it when files
 get heavy.
+
+The PNG's background is opaque white by default, border padding included, at the pixel
+size a transparent export of the same model has. A diagram that carries its own
+`background` colour on its model keeps that colour, and `background="none"` reads as no
+background and gets white. `--transparent` writes a transparent PNG, and so does
+`render.transparent`, a boolean that is false when absent:
+
+```json
+{ "render": { "transparent": true } }
+```
+
+It resolves like scale and border: the flag, then the nearest `drawio.config.json`, then
+false. Either one empties the background of every diagram, a diagram's own colour
+included. The setting is the PNG's: the SVG is transparent unless the diagram carries its
+own background, whatever the setting says, and `render --svg --transparent` with no PNG
+output is refused. The model embedded in the PNG is the same under either setting, and
+`check-pair` reads no background, so a white PNG and a transparent one of the same model
+are both fresh.
 
 The exporter clamps the long side of a PNG to its 16384 pixel canvas limit and says
 nothing, so `render` predicts the export's size from the model bounds first and refuses
@@ -405,7 +426,8 @@ match, and no cell exists on one side only. Values are compared decoded to a fix
 since the webapp re-spells entities (an apostrophe comes back as `&#39;`) without
 changing what renders, and geometry is rounded to a thousandth with a missing
 coordinate reading as zero. A stale or missing sibling exits 1 naming the cells that
-differ.
+differ. The PNG's background is no part of the comparison: a transparent sibling and a
+white one of the same model are both fresh.
 
 ```
 node src/cli.js check-pair docs/architecture.drawio
@@ -482,14 +504,25 @@ npm test
 ```
 
 Checks asset selection, installation, lint, arguments, hooks, icon gaps, curation,
-pair and project checks, calibration and the measuring verbs, and rendering. The
-project and measure suites (`test/project.mjs`, `test/measure.mjs`) build synthetic
-rendered pairs, so they need no browser. The lint-violations suite (`test/lint-violations.mjs`)
-plants a violation for every lint check and asserts it fires, with a clean control beside
-it that must stay quiet. The argument-parsing suite (`test/args.mjs`) covers every verb's
-flags, positionals and refusals, and re-runs the static verbs with playwright made
-unresolvable to prove they never need it. The smoke suite (`test/smoke.mjs`) renders a small
-diagram to PNG and SVG, extracts the PNG back, and asserts the round trip.
+pair and project checks, calibration and the measuring verbs, rendering, and the PNG's
+background. The project and measure suites (`test/project.mjs`, `test/measure.mjs`)
+build synthetic rendered pairs, so they need no browser. The lint-violations suite
+(`test/lint-violations.mjs`) plants a violation for every lint check and asserts it
+fires, with a clean control beside it that must stay quiet. The argument-parsing suite
+(`test/args.mjs`) covers every verb's flags, positionals and refusals, and re-runs the
+static verbs with playwright made unresolvable to prove they never need it.
+
+The render-background suite (`test/render-background.mjs`) renders a small diagram and
+reads the PNG's pixels: the corner and a pixel inside the border's margin are opaque
+white by default, and fully transparent under `--transparent` and under
+`render.transparent`, at the same pixel size. A diagram with its own background keeps
+its colour by default and loses it under `--transparent`, and the model embedded in the
+PNG is the same under both. Each case runs alone when named, as in
+`node test/render-background.mjs transparent`: the cases are `default`, `transparent`,
+`config`, `own-background` and `embedded-model`.
+
+The smoke suite (`test/smoke.mjs`) renders a small diagram to PNG and SVG, extracts the
+PNG back, and asserts the round trip.
 Each run also leaves its rendered exports in `test/` as gitignored artifacts named
 `smoke-<timestamp>-test-result.drawio.png` / `.drawio.svg`, so you can open the hello world
 the test checked and see the renderer working with your own eyes.
